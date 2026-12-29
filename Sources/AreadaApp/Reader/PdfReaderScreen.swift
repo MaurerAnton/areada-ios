@@ -56,6 +56,22 @@ private struct PdfZoomablePageView: View {
         _scale = State(initialValue: CGFloat(min(max(initialScale, 1), 5)))
     }
 
+    private func clampOffset(
+        _ nextScale: CGFloat,
+        _ proposed: CGSize,
+        containerWidth: CGFloat,
+        containerHeight: CGFloat,
+        baseWidth: CGFloat,
+        baseHeight: CGFloat
+    ) -> CGSize {
+        let maxX = max((baseWidth * nextScale) - containerWidth, 0) / 2
+        let maxY = max((baseHeight * nextScale) - containerHeight, 0) / 2
+        return CGSize(
+            width: min(max(proposed.width, -maxX), maxX),
+            height: min(max(proposed.height, -maxY), maxY)
+        )
+    }
+
     var body: some View {
         GeometryReader { geo in
             let containerWidth = max(geo.size.width, 1)
@@ -63,15 +79,6 @@ private struct PdfZoomablePageView: View {
             let baseWidth = containerWidth
             let ratio = image.size.width > 0 ? image.size.height / image.size.width : 1.4
             let baseHeight = baseWidth * ratio
-
-            func clampOffset(_ nextScale: CGFloat, _ proposed: CGSize) -> CGSize {
-                let maxX = max((baseWidth * nextScale) - containerWidth, 0) / 2
-                let maxY = max((baseHeight * nextScale) - containerHeight, 0) / 2
-                return CGSize(
-                    width: min(max(proposed.width, -maxX), maxX),
-                    height: min(max(proposed.height, -maxY), maxY)
-                )
-            }
 
             ZStack {
                 Image(uiImage: image)
@@ -89,7 +96,14 @@ private struct PdfZoomablePageView: View {
                     .onChanged { value in
                         let nextScale = min(max(lastScale * value, 1), 5)
                         scale = nextScale
-                        offset = clampOffset(nextScale, offset)
+                        offset = clampOffset(
+                            nextScale,
+                            offset,
+                            containerWidth: containerWidth,
+                            containerHeight: containerHeight,
+                            baseWidth: baseWidth,
+                            baseHeight: baseHeight
+                        )
                         onScaleChange(Float(nextScale))
                     }
                     .onEnded { _ in
@@ -105,7 +119,14 @@ private struct PdfZoomablePageView: View {
                                 width: lastOffset.width + value.translation.width,
                                 height: lastOffset.height + value.translation.height
                             )
-                            offset = clampOffset(scale, proposed)
+                            offset = clampOffset(
+                                scale,
+                                proposed,
+                                containerWidth: containerWidth,
+                                containerHeight: containerHeight,
+                                baseWidth: baseWidth,
+                                baseHeight: baseHeight
+                            )
                         }
                     }
                     .onEnded { value in
