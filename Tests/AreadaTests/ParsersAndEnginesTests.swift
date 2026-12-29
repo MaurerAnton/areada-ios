@@ -197,10 +197,10 @@ final class ParsersAndEnginesTests: XCTestCase {
 
     func testProcessPdfTextRunsGroupsParagraphsAndHeadings() {
         let runs = [
-            PdfTextRun(text: "INTRODUCTION", bounds: [PdfRect(left: 0, top: 0, right: 100, bottom: 24)]),
-            PdfTextRun(text: "This is a longer paragraph line one.", bounds: [PdfRect(left: 0, top: 40, right: 200, bottom: 52)]),
-            PdfTextRun(text: "This is a longer paragraph line two.", bounds: [PdfRect(left: 0, top: 55, right: 200, bottom: 67)]),
-            PdfTextRun(text: "Next para after gap", bounds: [PdfRect(left: 0, top: 120, right: 200, bottom: 132)])
+            PdfTextRun(text: "INTRODUCTION", bounds: [PdfRect(left: 0, top: 0, right: 100, bottom: 20)]),
+            PdfTextRun(text: "This is a longer paragraph line one.", bounds: [PdfRect(left: 0, top: 60, right: 200, bottom: 72)]),
+            PdfTextRun(text: "This is a longer paragraph line two.", bounds: [PdfRect(left: 0, top: 75, right: 200, bottom: 87)]),
+            PdfTextRun(text: "Next para after gap", bounds: [PdfRect(left: 0, top: 140, right: 200, bottom: 152)])
         ]
         let paragraphs = processPdfTextRuns(runs)
         XCTAssertGreaterThanOrEqual(paragraphs.count, 2)
