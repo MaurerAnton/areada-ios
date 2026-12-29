@@ -14,6 +14,10 @@ public struct EpubScrollRequest: Equatable, Sendable {
 }
 
 public final class AreadaWebCoordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UIGestureRecognizerDelegate {
+    public override init() {
+        super.init()
+    }
+
     var onScrollProgress: ((Float) -> Void)?
     var onScrollabilityChanged: ((Bool) -> Void)?
     var onExternalLink: ((String) -> Void)?
@@ -39,7 +43,7 @@ public final class AreadaWebCoordinator: NSObject, WKScriptMessageHandler, WKNav
     var lastSearchRequestSent: Int = -1
     weak var webView: WKWebView?
 
-    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+    public func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any], let type = body["type"] as? String else {
             return
         }
@@ -99,7 +103,7 @@ public final class AreadaWebCoordinator: NSObject, WKScriptMessageHandler, WKNav
         }
     }
 
-    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    public func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = navigationAction.request.url else {
             decisionHandler(.allow)
             return
@@ -124,6 +128,19 @@ public final class AreadaWebCoordinator: NSObject, WKScriptMessageHandler, WKNav
             return
         }
         decisionHandler(.allow)
+    }
+
+    @objc public func handleSwipeGesture(_ gesture: UISwipeGestureRecognizer) {
+        guard navigationMode == .swipe else { return }
+        if gesture.direction == .left {
+            onSwipeNext?()
+        } else if gesture.direction == .right {
+            onSwipePrevious?()
+        }
+    }
+
+    public func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        true
     }
 
     func installedScripts() -> [WKUserScript] {
@@ -440,20 +457,5 @@ public struct ReaderWebView: UIViewRepresentable {
             return String(json.dropFirst().dropLast())
         }
         return "\"\""
-    }
-}
-
-private extension AreadaWebCoordinator {
-    @objc func handleSwipeGesture(_ gesture: UISwipeGestureRecognizer) {
-        guard navigationMode == .swipe else { return }
-        if gesture.direction == .left {
-            onSwipeNext?()
-        } else if gesture.direction == .right {
-            onSwipePrevious?()
-        }
-    }
-
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-        true
     }
 }

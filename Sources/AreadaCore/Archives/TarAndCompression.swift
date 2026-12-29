@@ -461,7 +461,7 @@ public enum Bzip2Decoder {
         for entry in table {
             if entry.length != lastLen {
                 while lastLen < entry.length {
-                    code = (code << 1) | (try reader.readBits(1))
+                    code = (code << 1) | Int(try reader.readBits(1))
                     lastLen += 1
                 }
             }
@@ -516,7 +516,7 @@ public enum XzDecoder {
         guard (flags & 0xF0) == 0 else {
             throw ArchiveReaderError.corruptXz("Unsupported XZ stream flags.")
         }
-        var offset = 12
+        let offset = 12
 
         // Optional block header if present (not index)
         if offset + 4 > input.count {

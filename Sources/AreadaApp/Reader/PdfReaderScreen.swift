@@ -561,6 +561,15 @@ public struct PdfReaderScreen: View {
         }
     }
 
+    private var extractedSubtitleText: String {
+        if !sections.isEmpty, sections.indices.contains(sectionIndex) {
+            return sections[sectionIndex].title.isEmpty
+                ? "Section \(sectionIndex + 1) / \(sections.count)"
+                : sections[sectionIndex].title
+        }
+        return "Extract text"
+    }
+
     private var extractedTextModeBody: some View {
         let currentText = sections.isEmpty ? extractedText : sectionText
         let currentParagraphs = sections.isEmpty ? extractedParagraphs : sectionParagraphs
@@ -635,17 +644,9 @@ public struct PdfReaderScreen: View {
 
             if showReaderChrome {
                 VStack {
-                    let subtitle: String
-                    if !sections.isEmpty, sections.indices.contains(sectionIndex) {
-                        subtitle = sections[sectionIndex].title.isEmpty
-                            ? "Section \(sectionIndex + 1) / \(sections.count)"
-                            : sections[sectionIndex].title
-                    } else {
-                        subtitle = "Extract text"
-                    }
                     ReaderTopBar(
                         title: document.title,
-                        subtitle: subtitle,
+                        subtitle: extractedSubtitleText,
                         onBack: onBack,
                         onSettings: { showSettings = true },
                         onSearch: { extractedSearchVisible.toggle() },

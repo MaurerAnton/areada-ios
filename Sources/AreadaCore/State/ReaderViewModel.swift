@@ -1021,7 +1021,7 @@ public final class ReaderViewModel: ObservableObject {
         if bookmark.type == .pdf && bookmark.pdfExtractedTextSectionCount > 0 {
             openDocument(
                 document: doc,
-                initialProgressOverride: ReadingBookmarkActions.toProgress(bookmark)
+                initialProgressOverride: ReadingBookmarkActions.toProgress(bookmark: bookmark)
             )
             openPdfExtractedText(
                 document: doc,
@@ -1031,7 +1031,7 @@ public final class ReaderViewModel: ObservableObject {
         } else {
             openDocument(
                 document: doc,
-                initialProgressOverride: ReadingBookmarkActions.toProgress(bookmark)
+                initialProgressOverride: ReadingBookmarkActions.toProgress(bookmark: bookmark)
             )
         }
     }
@@ -1527,7 +1527,7 @@ public final class ReaderViewModel: ObservableObject {
             _ = repository.saveText(fileURL: url, text: currentText)
         }
         let updatedBookmarks = state.bookmarks.map { bm in
-            bm.uriString == document.uriString ? ReadingBookmarkActions.withDocument(bm, document: renamedDocument) : bm
+            bm.uriString == document.uriString ? ReadingBookmarkActions.withDocument(bookmark: bm, document: renamedDocument) : bm
         }
         let updatedRecents = RecentReadingActions.renamedDocument(
             recents: state.recents,

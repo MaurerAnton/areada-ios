@@ -822,19 +822,23 @@ public struct HomeScreen: View {
         case .bookmarks:
             hasMarkable = false
         }
+        let onBatchRemove: (() -> Void)? = selectedTab != .collection ? { batchConfirmAction = "remove" } : nil
+        let onBatchDelete: (() -> Void)? = selectedTab == .collection ? { batchConfirmAction = "delete" } : nil
+        let onBatchMarkFinished: (() -> Void)? = hasMarkable ? {
+            batchUpdateStatus(.finished)
+            selectedItemKeys.removeAll()
+        } : nil
+        let onBatchMarkReading: (() -> Void)? = (hasMarkable && selectedTab == .collection) ? {
+            batchUpdateStatus(.reading)
+            selectedItemKeys.removeAll()
+        } : nil
         return BatchActionBar(
             selectedCount: selectedItemKeys.count,
             onClearSelection: { selectedItemKeys.removeAll() },
-            onBatchRemove: selectedTab != .collection ? { batchConfirmAction = "remove" } : nil,
-            onBatchDelete: selectedTab == .collection ? { batchConfirmAction = "delete" } : nil,
-            onBatchMarkFinished: hasMarkable ? {
-                batchUpdateStatus(.finished)
-                selectedItemKeys.removeAll()
-            } : nil,
-            onBatchMarkReading: (hasMarkable && selectedTab == .collection) ? {
-                batchUpdateStatus(.reading)
-                selectedItemKeys.removeAll()
-            } : nil,
+            onBatchRemove: onBatchRemove,
+            onBatchDelete: onBatchDelete,
+            onBatchMarkFinished: onBatchMarkFinished,
+            onBatchMarkReading: onBatchMarkReading,
             onBatchPin: {
                 batchTogglePin()
                 selectedItemKeys.removeAll()

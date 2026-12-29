@@ -62,9 +62,11 @@ public enum ZipArchiveReader {
     }
 
     public static func listEntries(data: Data) throws -> [ZipEntryMetadata] {
-        let handle = FileHandle(data: data)
-        defer { try? handle.close() }
-        return try listEntries(handle: handle, fileSize: UInt64(data.count))
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("areada_zip_\(UUID().uuidString).zip")
+        try data.write(to: tmp, options: .atomic)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        return try listEntries(path: tmp.path)
     }
 
     public static func readEntryData(archiveURL: URL, entryName: String) throws -> Data {
@@ -81,14 +83,11 @@ public enum ZipArchiveReader {
     }
 
     public static func readEntryData(zipData: Data, entryName: String) throws -> Data {
-        let handle = FileHandle(data: zipData)
-        defer { try? handle.close() }
-        let fileSize = UInt64(zipData.count)
-        let entries = try listEntries(handle: handle, fileSize: fileSize)
-        guard let entry = entries.first(where: { $0.name == entryName || $0.name.lowercased() == entryName.lowercased() }) else {
-            throw ZipArchiveError.entryNotFound(entryName)
-        }
-        return try extractEntry(handle: handle, fileSize: fileSize, entry: entry)
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("areada_zip_\(UUID().uuidString).zip")
+        try zipData.write(to: tmp, options: .atomic)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        return try readEntryData(archiveURL: tmp, entryName: entryName)
     }
 
     private static func readU16(_ data: Data, _ offset: Int) -> UInt16 {

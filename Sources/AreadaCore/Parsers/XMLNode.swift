@@ -189,7 +189,7 @@ public enum SimpleXMLParser {
         }
         var index = 0
         let root = XMLNode(name: "#document")
-        let stack: [XMLNode] = [root]
+        var stack: [XMLNode] = [root]
         var current = root
         var foundElement = false
 
