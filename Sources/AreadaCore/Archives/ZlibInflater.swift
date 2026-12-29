@@ -143,24 +143,24 @@ private struct LSBitReader {
 }
 
 public enum DeflateDecoder {
-    private static let lengthBase = [
+    fileprivate static let lengthBase = [
         3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31,
         35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258
     ]
-    private static let lengthExtra = [
+    fileprivate static let lengthExtra = [
         0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2,
         3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0
     ]
-    private static let distBase = [
+    fileprivate static let distBase = [
         1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193,
         257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145,
         8193, 12289, 16385, 24577
     ]
-    private static let distExtra = [
+    fileprivate static let distExtra = [
         0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6,
         7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13
     ]
-    private static let codeLengthOrder = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
+    fileprivate static let codeLengthOrder = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
 
     public static func inflateRaw(_ input: [UInt8], maxOutput: Int? = nil) throws -> [UInt8] {
         var reader = LSBitReader(data: input, offset: 0)
@@ -269,7 +269,7 @@ public enum DeflateDecoder {
         }
     }
 
-    private static func fixedLiteralLengths() -> [Int] {
+    fileprivate static func fixedLiteralLengths() -> [Int] {
         var lengths = Array(repeating: 0, count: 288)
         for i in 0...143 { lengths[i] = 8 }
         for i in 144...255 { lengths[i] = 9 }
@@ -278,11 +278,11 @@ public enum DeflateDecoder {
         return lengths
     }
 
-    private static func fixedDistanceLengths() -> [Int] {
+    fileprivate static func fixedDistanceLengths() -> [Int] {
         Array(repeating: 5, count: 32)
     }
 
-    private static func inflateBlock(
+    fileprivate static func inflateBlock(
         _ reader: inout LSBitReader,
         litTable: HuffmanTable,
         distTable: HuffmanTable,

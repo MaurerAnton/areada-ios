@@ -13,7 +13,7 @@ public struct EpubScrollRequest: Equatable, Sendable {
     }
 }
 
-private final class AreadaWebCoordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UIGestureRecognizerDelegate {
+public final class AreadaWebCoordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UIGestureRecognizerDelegate {
     var onScrollProgress: ((Float) -> Void)?
     var onScrollabilityChanged: ((Bool) -> Void)?
     var onExternalLink: ((String) -> Void)?
@@ -31,8 +31,8 @@ private final class AreadaWebCoordinator: NSObject, WKScriptMessageHandler, WKNa
     private var lastPublishedProgress: Float = -1
     private var lastPublishedAt: TimeInterval = 0
     private var lastCanScroll: Bool?
-    private var lastSearchQuery: String = ""
-    private var lastSearchRequest: Int = 0
+    var lastSearchQuery: String = ""
+    var lastSearchRequest: Int = 0
     var lastLoadedSignature: String = ""
     var lastScrollRequestId: Int = -1
     var lastScrollEventId: Int = -1
