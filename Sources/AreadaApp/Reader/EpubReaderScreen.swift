@@ -70,7 +70,7 @@ public struct EpubReaderScreen: View {
     @State private var chapterSearchCount = 0
     @State private var chapterSearchRequest = 0
     @State private var chapterSearchBackwards = false
-    @State private var immersiveControlsVisible = false
+    @State private var immersiveControlsVisible = true
     @State private var noteText: String? = nil
     @State private var pendingExternalLink: String? = nil
     @State private var renderedChapter: RenderedChapter? = nil

@@ -98,7 +98,7 @@ public enum ReaderScreen: Equatable, Sendable {
             return .pdf(
                 document: document,
                 initialPageIndex: max(progress.pdfPageIndex, 0),
-                initialZoomScale: max(progress.pdfZoomScale, 1),
+                initialZoomScale: min(max(progress.pdfZoomScale, 1), 5),
                 initialExtractedTextEnabled: progress.pdfExtractedTextEnabled,
                 initialExtractedTextPageIndex: max(progress.pdfExtractedTextPageIndex, 0),
                 initialExtractedTextScrollMode: progress.pdfExtractedTextScrollMode

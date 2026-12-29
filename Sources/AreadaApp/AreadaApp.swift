@@ -299,10 +299,10 @@ public enum AreadaLocalImporter {
     }
 }
 
+@MainActor
 @main
 public struct AreadaApp: App {
     @StateObject private var viewModel = ReaderViewModel()
-    @Environment(\.scenePhase) private var scenePhase
 
     public init() {
         UITestFixtureLibrary.seedIfRequested()
@@ -311,11 +311,6 @@ public struct AreadaApp: App {
     public var body: some Scene {
         WindowGroup {
             AreadaRootView(viewModel: viewModel)
-        }
-        .onChange(of: scenePhase) { phase in
-            if phase == .active {
-                viewModel.initialize()
-            }
         }
     }
 }

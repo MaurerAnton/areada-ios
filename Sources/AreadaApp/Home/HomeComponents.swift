@@ -248,7 +248,7 @@ public struct RenameDialog: View {
     }
 }
 
-public struct ActionSheetOverlay<Item: Hashable>: View {
+public struct ActionSheetOverlay: View {
     @Environment(\.areadaColors) private var colors
     public let title: String
     public let items: [(String, () -> Void)]
@@ -273,7 +273,8 @@ public struct ActionSheetOverlay<Item: Hashable>: View {
                     .lineLimit(2)
                     .padding(.bottom, 8)
 
-                ForEach(Array(items.enumerated()), id: \.offset) { _, pair in
+                ForEach(items.indices, id: \.self) { idx in
+                    let pair = items[idx]
                     Button(action: pair.1) {
                         Text(pair.0)
                             .font(.body)

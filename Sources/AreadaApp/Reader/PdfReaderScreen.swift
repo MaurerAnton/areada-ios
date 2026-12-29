@@ -228,7 +228,7 @@ public struct PdfReaderScreen: View {
     @State private var showSettings = false
     @State private var showToc = false
     @State private var showGoToPage = false
-    @State private var immersiveControlsVisible = false
+    @State private var immersiveControlsVisible = true
     @State private var pendingExternalLink: String? = nil
 
     public init(

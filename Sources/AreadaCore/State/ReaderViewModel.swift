@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import Foundation
+import Combine
 
 @MainActor
 public final class ReaderViewModel: ObservableObject {
-    public private(set) var state = ReaderUiState()
+    @Published public private(set) var state = ReaderUiState()
     public var onStateChange: ((ReaderUiState) -> Void)?
 
     private let store: ReaderStateStore
@@ -972,6 +973,29 @@ public final class ReaderViewModel: ObservableObject {
         }
     }
 
+    public func openPdfExtractedText(
+        document: ReaderDocument,
+        sectionIndex: Int = 0,
+        scrollFraction: Float = 0
+    ) {
+        let existing = state.progressByUri[document.uriString]
+        var progress = existing ?? ReadingProgress(uriString: document.uriString, type: .pdf)
+        progress.pdfExtractedTextEnabled = true
+        progress.pdfExtractedTextSectionIndex = max(sectionIndex, 0)
+        progress.pdfExtractedTextScrollFraction = min(max(scrollFraction, 0), 1)
+        saveProgress(progress)
+        updateState { s in
+            s.currentScreen = .pdf(
+                document: document,
+                initialPageIndex: max(progress.pdfPageIndex, 0),
+                initialZoomScale: min(max(progress.pdfZoomScale, 1), 5),
+                initialExtractedTextEnabled: true,
+                initialExtractedTextPageIndex: max(progress.pdfExtractedTextPageIndex, 0),
+                initialExtractedTextScrollMode: progress.pdfExtractedTextScrollMode
+            )
+        }
+    }
+
     // MARK: - Bookmarks & Recents
 
     public func removeBookmark(_ bookmark: ReadingBookmark) {
@@ -994,10 +1018,22 @@ public final class ReaderViewModel: ObservableObject {
 
     public func openBookmark(_ bookmark: ReadingBookmark) {
         let doc = ReaderDocument(uriString: bookmark.uriString, title: bookmark.title, type: bookmark.type)
-        openDocument(
-            document: doc,
-            initialProgressOverride: ReadingBookmarkActions.toProgress(bookmark)
-        )
+        if bookmark.type == .pdf && bookmark.pdfExtractedTextSectionCount > 0 {
+            openDocument(
+                document: doc,
+                initialProgressOverride: ReadingBookmarkActions.toProgress(bookmark)
+            )
+            openPdfExtractedText(
+                document: doc,
+                sectionIndex: bookmark.pdfExtractedTextSectionIndex,
+                scrollFraction: bookmark.pdfExtractedTextScrollFraction
+            )
+        } else {
+            openDocument(
+                document: doc,
+                initialProgressOverride: ReadingBookmarkActions.toProgress(bookmark)
+            )
+        }
     }
 
     public func toggleEpubBookmark(
@@ -1131,7 +1167,10 @@ public final class ReaderViewModel: ObservableObject {
                 pdfZoomScale: min(max(zoomScale, 1), 5),
                 pdfExtractedTextEnabled: existing?.pdfExtractedTextEnabled ?? false,
                 pdfExtractedTextPageIndex: existing?.pdfExtractedTextPageIndex ?? 0,
-                pdfExtractedTextScrollMode: existing?.pdfExtractedTextScrollMode ?? false
+                pdfExtractedTextScrollMode: existing?.pdfExtractedTextScrollMode ?? false,
+                pdfExtractedTextSectionIndex: existing?.pdfExtractedTextSectionIndex ?? 0,
+                pdfExtractedTextSectionCount: existing?.pdfExtractedTextSectionCount ?? 0,
+                pdfExtractedTextScrollFraction: existing?.pdfExtractedTextScrollFraction ?? 0
             )
         )
     }
@@ -1140,14 +1179,21 @@ public final class ReaderViewModel: ObservableObject {
         document: ReaderDocument,
         extractTextEnabled: Bool,
         extractedPageIndex: Int,
-        extractedScrollMode: Bool = false
+        extractedScrollMode: Bool = false,
+        sectionIndex: Int = 0,
+        sectionCount: Int = 0,
+        scrollFraction: Float = 0
     ) {
-        guard var existing = state.progressByUri[document.uriString] else { return }
-        existing.pdfExtractedTextEnabled = extractTextEnabled
-        existing.pdfExtractedTextPageIndex = max(extractedPageIndex, 0)
-        existing.pdfExtractedTextScrollMode = extractedScrollMode
-        existing.updatedAt = Int64(Date().timeIntervalSince1970 * 1000.0)
-        saveProgress(existing)
+        let existing = state.progressByUri[document.uriString] ?? ReadingProgress(uriString: document.uriString, type: .pdf)
+        var updated = existing
+        updated.pdfExtractedTextEnabled = extractTextEnabled
+        updated.pdfExtractedTextPageIndex = max(extractedPageIndex, 0)
+        updated.pdfExtractedTextScrollMode = extractedScrollMode
+        updated.pdfExtractedTextSectionIndex = max(sectionIndex, 0)
+        updated.pdfExtractedTextSectionCount = max(sectionCount, 0)
+        updated.pdfExtractedTextScrollFraction = min(max(scrollFraction, 0), 1)
+        updated.updatedAt = Int64(Date().timeIntervalSince1970 * 1000.0)
+        saveProgress(updated)
     }
 
     public func saveTextProgress(document: ReaderDocument, scrollFraction: Float) {

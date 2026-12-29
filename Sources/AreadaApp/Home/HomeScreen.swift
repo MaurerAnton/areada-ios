@@ -999,7 +999,6 @@ public struct HomeScreen: View {
         }
 
         if let recent = recentActionTarget {
-            let idx = uiState.recents.firstIndex(where: { $0.uriString == recent.uriString }) ?? -1
             ActionSheetOverlay(
                 title: recent.title,
                 items: [
@@ -1015,7 +1014,6 @@ public struct HomeScreen: View {
                 onDismiss: { recentActionTarget = nil }
             )
             .zIndex(16)
-            _ = idx
         }
 
         if let bookmark = bookmarkActionTarget {

@@ -224,7 +224,7 @@ public enum EpubEngine {
         let lineSpacing = min(max(preferences.lineSpacing, 1.2), 2.4)
         let scrollThumbColor = palette.onSurfaceVariantHex
 
-        let rawChapterText = try decodeLocalText(Data(contentsOf: chapterFile))
+        let rawChapterText = decodeLocalText(Data(contentsOf: chapterFile))
         let (cleanBodyHtml, headExtraHtml, bodyAttrs, htmlAttrs) = parseAndSanitizeChapterHtml(rawChapterText)
         let referencedAssets = extractReferencedArchivePaths(
             chapterArchivePath: chapter.archivePath,

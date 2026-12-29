@@ -4,9 +4,11 @@ import UIKit
 import UniformTypeIdentifiers
 import AreadaCore
 
+@MainActor
 public struct AreadaRootView: View {
     @ObservedObject public var viewModel: ReaderViewModel
     @Environment(\.colorScheme) private var systemColorScheme
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showFolderImporter = false
     @State private var showFileImporter = false
     @State private var showExitPrompt = false
@@ -283,6 +285,13 @@ public struct AreadaRootView: View {
         .preferredColorScheme(uiState.preferences.themeMode == .dark ? .dark : (uiState.preferences.themeMode == .system ? nil : .light))
         .onAppear {
             viewModel.initialize()
+            applyOrientation(uiState.preferences.orientationMode)
+            UIApplication.shared.isIdleTimerDisabled = uiState.preferences.keepScreenOn
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active {
+                viewModel.initialize()
+            }
         }
         .onChange(of: uiState.preferences.orientationMode) { mode in
             applyOrientation(mode)

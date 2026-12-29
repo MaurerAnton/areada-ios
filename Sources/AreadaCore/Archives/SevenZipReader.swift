@@ -78,10 +78,6 @@ public enum SevenZipReader {
         var streamsInfo: ParsedStreamsInfo
     }
 
-    private static func parseEntries(data: Data) throws -> [SevenZipEntry] {
-        try parseArchive(data: data).entries
-    }
-
     private static func parseArchive(data: Data) throws -> ParsedArchive {
         let bytes = [UInt8](data)
         guard bytes.count >= 32, Array(bytes[0..<6]) == signature else {

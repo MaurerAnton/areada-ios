@@ -17,7 +17,7 @@ public struct MarkdownReaderScreen: View {
     @State private var scrollFraction: Float
     @State private var sectionScrollable: Bool = false
     @State private var showSettings = false
-    @State private var immersiveControlsVisible = false
+    @State private var immersiveControlsVisible = true
     @State private var showChapterSearch = false
     @State private var chapterSearchQuery = ""
     @State private var chapterSearchCurrent = 0

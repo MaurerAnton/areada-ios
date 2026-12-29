@@ -21,7 +21,7 @@ public struct Fb2ReaderScreen: View {
     @State private var showSettings = false
     @State private var showToc = false
     @State private var showGoToChapter = false
-    @State private var immersiveControlsVisible = false
+    @State private var immersiveControlsVisible = true
     @State private var noteText: String? = nil
     @State private var renderedChapter: RenderedChapter? = nil
     @State private var chapterError: String? = nil
