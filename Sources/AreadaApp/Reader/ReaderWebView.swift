@@ -33,6 +33,10 @@ private final class AreadaWebCoordinator: NSObject, WKScriptMessageHandler, WKNa
     private var lastCanScroll: Bool?
     private var lastSearchQuery: String = ""
     private var lastSearchRequest: Int = 0
+    var lastLoadedSignature: String = ""
+    var lastScrollRequestId: Int = -1
+    var lastScrollEventId: Int = -1
+    var lastSearchRequestSent: Int = -1
     weak var webView: WKWebView?
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -360,6 +364,7 @@ public struct ReaderWebView: UIViewRepresentable {
         coordinator.webView = webView
         coordinator.currentBaseURL = currentChapterFileUrl
         coordinator.initialScrollFraction = initialScrollFraction
+        coordinator.lastLoadedSignature = "\(chapter.baseUrl)#\(chapter.html.hashValue)"
         loadChapter(in: webView, coordinator: coordinator)
         return webView
     }
@@ -379,25 +384,32 @@ public struct ReaderWebView: UIViewRepresentable {
         coordinator.currentBaseURL = currentChapterFileUrl
 
         let signature = "\(chapter.baseUrl)#\(chapter.html.hashValue)"
-        if webView.accessibilityIdentifier == signature {
-            // Already loaded; handle incremental updates
-        } else {
-            webView.accessibilityIdentifier = signature
+        if coordinator.lastLoadedSignature != signature {
+            coordinator.lastLoadedSignature = signature
             loadChapter(in: webView, coordinator: coordinator)
         }
 
         if let scrollRequest {
-            let stored = webView.tag
-            if stored != scrollRequest.id + 100 {
-                webView.tag = scrollRequest.id + 100
+            if coordinator.lastScrollRequestId != scrollRequest.id {
+                coordinator.lastScrollRequestId = scrollRequest.id
                 let frac = min(max(scrollRequest.progress, 0), 1)
                 webView.evaluateJavaScript("window.__areadaScrollToFraction(\(frac));", completionHandler: nil)
             }
         }
 
+        if scrollEventId > 0 && coordinator.lastScrollEventId != scrollEventId {
+            coordinator.lastScrollEventId = scrollEventId
+            webView.evaluateJavaScript("window.__areadaScrollByPixels(\(scrollEventPixels));", completionHandler: nil)
+        }
+
         if searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            webView.evaluateJavaScript("window.__areadaResetSearch();", completionHandler: nil)
-        } else {
+            if coordinator.lastSearchRequestSent != 0 {
+                coordinator.lastSearchRequestSent = 0
+                webView.evaluateJavaScript("window.__areadaResetSearch();", completionHandler: nil)
+            }
+        } else if coordinator.lastSearchRequestSent != searchRequest || coordinator.lastSearchQuery != searchQuery {
+            coordinator.lastSearchRequestSent = searchRequest
+            coordinator.lastSearchQuery = searchQuery
             let escaped = jsQuoted(searchQuery)
             let backwards = searchBackwards ? "true" : "false"
             webView.evaluateJavaScript("window.__areadaHighlightSearch(\(escaped), \(backwards));", completionHandler: nil)

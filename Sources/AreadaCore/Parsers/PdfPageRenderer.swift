@@ -152,10 +152,9 @@ public final class PdfPageRenderer {
 
     public func extractStructuredText(pageIndex: Int) -> [PdfTextRun] {
         guard !closed, pageIndex >= 0, pageIndex < pageCount else { return [] }
-        guard let pdfPage = pdfKitDocument?.page(at: pageIndex), let pageStr = pdfPage.string else {
-            if let text = extractText(pageIndex: pageIndex) {
-                return [PdfTextRun(text: text, bounds: nil)]
-            }
+        guard let pdfPage = pdfKitDocument?.page(at: pageIndex),
+              let pageStr = pdfPage.string,
+              !pageStr.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return []
         }
         let pageBounds = pdfPage.bounds(for: .mediaBox)
@@ -176,7 +175,8 @@ public final class PdfPageRenderer {
                 )
                 runs.append(PdfTextRun(text: trimmed, bounds: [rect]))
             }
-            idx = lineRange.location + lineRange.length
+            let nextIdx = lineRange.location + lineRange.length
+            idx = nextIdx > idx ? nextIdx : idx + 1
         }
         if runs.isEmpty {
             return [PdfTextRun(text: pageStr, bounds: nil)]

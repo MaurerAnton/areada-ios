@@ -714,6 +714,7 @@ public struct ReaderTocOverlay: View {
             .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
             .padding(.horizontal, 16)
             .padding(.top, 60)
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("reader_toc_overlay")
         }
     }

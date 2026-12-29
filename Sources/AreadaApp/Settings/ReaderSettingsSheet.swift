@@ -268,6 +268,7 @@ public struct ReaderSettingsSheet: View {
             }
         }
         .background(colors.surface)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("reader_settings_sheet")
     }
 

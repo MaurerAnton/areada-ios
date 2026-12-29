@@ -178,10 +178,7 @@ public enum SimpleXMLParser {
     }
 
     public static func parse(_ data: Data) throws -> XMLNode {
-        let text = String(data: data, encoding: .utf8)
-            ?? String(data: data, encoding: .utf16)
-            ?? String(data: data, encoding: .isoLatin1)
-            ?? ""
+        let text = decodeLocalText(data)
         return try parse(text)
     }
 
@@ -194,6 +191,7 @@ public enum SimpleXMLParser {
         let root = XMLNode(name: "#document")
         let stack: [XMLNode] = [root]
         var current = root
+        var foundElement = false
 
         while index < chars.count {
             if chars[index] == "<" {
@@ -327,6 +325,7 @@ public enum SimpleXMLParser {
                 }
 
                 let node = XMLNode(name: normalizeTagName(tagName), attributes: attrs)
+                foundElement = true
                 current.children.append(node)
                 if !selfClosing {
                     stack.append(node)
@@ -346,10 +345,10 @@ public enum SimpleXMLParser {
         }
 
         // Return first element child of document wrapper, or wrapper itself
-        if let first = root.children.first {
-            return first
+        guard foundElement, let first = root.children.first else {
+            throw XMLParserError.malformedXML("No root element found.")
         }
-        return root
+        return first
     }
 
     private static func normalizeTagName(_ raw: String) -> String {

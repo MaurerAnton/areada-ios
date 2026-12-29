@@ -475,6 +475,8 @@ public enum Fb2EngineError: Error, LocalizedError {
 }
 
 public enum LocalTextExtractor {
+    private static let maxExtractedChars = 1_200_000
+
     public static func readFb2Document(data: Data) -> LocalFb2Document {
         parseFb2OrZip(data)
     }
