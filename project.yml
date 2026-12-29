@@ -1,0 +1,123 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+name: Areada
+options:
+  bundleIdPrefix: com.maureranton
+  deploymentTarget:
+    iOS: "16.0"
+  xcodeVersion: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.10"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ENABLE_TESTABILITY: YES
+    GENERATE_INFOPLIST_FILE: NO
+targets:
+  AreadaCore:
+    type: library.static
+    platform: iOS
+    sources:
+      - path: Sources/AreadaCore
+    dependencies:
+      - sdk: CoreText.framework
+      - sdk: PDFKit.framework
+      - sdk: WebKit.framework
+      - sdk: QuickLookThumbnailing.framework
+    settings:
+      base:
+        PRODUCT_MODULE_NAME: AreadaCore
+        DEFINES_MODULE: YES
+
+  Areada:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources/AreadaApp
+      - path: Resources
+        optional: true
+    dependencies:
+      - target: AreadaCore
+    info:
+      path: Config/Info.plist
+      properties:
+        CFBundleDisplayName: Areada
+        CFBundleShortVersionString: "1.1.4"
+        CFBundleVersion: "15"
+        LSRequiresIPhoneOS: true
+        ITSAppUsesNonExemptEncryption: false
+        UISupportsDocumentBrowser: false
+        LSSupportsOpeningDocumentsInPlace: true
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Books and Archives
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - public.epub
+              - com.adobe.pdf
+              - public.plain-text
+              - public.markdown
+              - public.zip-archive
+              - org.idpf.epub-container
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.maureranton.areada
+        PRODUCT_NAME: Areada
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_FILE: Config/Info.plist
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+
+  # Logic/Unit/Integration tests link ONLY AreadaCore (no TEST_HOST) to avoid
+  # duplicate static-library class warnings and execute rapidly on Simulator.
+  # All models, engines, repositories, and ViewModels reside in AreadaCore.
+  AreadaTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/AreadaTests
+    dependencies:
+      - target: AreadaCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.maureranton.areada.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+  AreadaUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests/AreadaUITests
+    dependencies:
+      - target: Areada
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.maureranton.areada.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Areada
+
+schemes:
+  Areada:
+    build:
+      targets:
+        AreadaCore: all
+        Areada: all
+        AreadaTests: [test]
+        AreadaUITests: [test]
+    test:
+      gatherCoverageData: true
+      targets:
+        - name: AreadaTests
+        - name: AreadaUITests

@@ -1,0 +1,31 @@
+Areada iOS
+Copyright (C) 2026 Anton Maurer (iOS Swift/SwiftUI port)
+
+This iOS application is a native Swift and SwiftUI port of Areada
+(https://github.com/iTsMe-Zen/Areada), originally developed by iTsMe-Zen
+and licensed under the Apache License, Version 2.0.
+
+Upstream Project: Areada
+Upstream Repository: https://github.com/iTsMe-Zen/Areada
+Upstream Version: v1.1.4
+Upstream Commit SHA: 69e5fcc
+Upstream License: Apache License, Version 2.0
+
+Original Apache-2.0 Copyright Notice:
+Copyright (c) iTsMe-Zen and Areada contributors
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+Port Licensing:
+The original Swift/SwiftUI port modifications in this repository are
+licensed under the GNU Affero General Public License, version 3.0 only
+(AGPL-3.0-only). See the LICENSE file for full terms.
