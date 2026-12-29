@@ -730,31 +730,74 @@ public enum Lzma2Decoder {
                 break
             }
             let posState = (output.count - startOutCount) & state.pbMask
-            let prevByte = output.last ?? 0
-            let isLiteralState = !state.isMatch[state.state]
-            if isLiteralState {
-                let bit = try decodeBit(&reader, probs: &state.isMatch, index: state.state)
-                if bit == 0 {
-                    // Literal
-                    let prev = Int(prevByte) >> 5
-                    let litProbs = state.literalProbs[prev]
-                    let matchByte: UInt8? = state.state >= 7 ? (output.count > state.repDistances[0] + 1 ? output[output.count - state.repDistances[0] - 2] : nil) : nil
-                    output.append(try decodeLiteral(&reader, probs: litProbs, matchByte: matchByte))
-                    state.updateCharState()
-                } else {
-                    // Match
-                    try decodeMatchOrRep(&reader, state: &state, output: &output, posState: posState, isRep: false, chunkOutCount: output.count - startOutCount)
+            let st = state.state
+            if try decodeBit(&reader, probs: &state.isMatch[st], index: posState) == 0 {
+                // Literal
+                let prevByte = output.last ?? 0
+                let prev = Int(prevByte) >> 5
+                let litProbs = state.literalProbs[prev]
+                let matchByte: UInt8? = st >= 7
+                    ? (output.count > state.repDistances[0] ? output[output.count - state.repDistances[0] - 1] : nil)
+                    : nil
+                output.append(try decodeLiteral(&reader, probs: litProbs, matchByte: matchByte))
+                state.updateCharState()
+            } else if try decodeBit(&reader, probs: &state.isRep, index: st) == 0 {
+                // Simple match
+                let lenSym = try decodeLen(&reader, probs: &state.matchLenDecoder, posState: posState)
+                let length = lenSym + 2
+                let distSlot = try decodeBitTree(&reader, probs: &state.posSlotProbs, bits: 6)
+                let distance = try decodeDistance(&reader, state: &state, distSlot: distSlot)
+                if distance < 0 || distance >= output.count {
+                    throw ArchiveReaderError.corruptXz("Invalid LZMA distance.")
+                }
+                state.repDistances[3] = state.repDistances[2]
+                state.repDistances[2] = state.repDistances[1]
+                state.repDistances[1] = state.repDistances[0]
+                state.repDistances[0] = distance
+                state.updateMatchState()
+                let copyStart = output.count - distance - 1
+                for offset in 0..<length {
+                    output.append(output[copyStart + offset])
                 }
             } else {
-                let bit = try decodeBit(&reader, probs: &state.isMatch, index: state.state)
-                if bit == 1 {
-                    try decodeMatchOrRep(&reader, state: &state, output: &output, posState: posState, isRep: true, chunkOutCount: output.count - startOutCount)
+                // Repeated match
+                if try decodeBit(&reader, probs: &state.isRepG0, index: st) == 0 {
+                    if try decodeBit(&reader, probs: &state.isRep0Long[st], index: posState) == 0 {
+                        // Short rep (length 1)
+                        state.updateShortRepState()
+                        let distance = state.repDistances[0]
+                        if distance < 0 || distance >= output.count {
+                            throw ArchiveReaderError.corruptXz("Invalid LZMA short rep distance.")
+                        }
+                        output.append(output[output.count - distance - 1])
+                        continue
+                    }
                 } else {
-                    let prev = Int(prevByte) >> 5
-                    let litProbs = state.literalProbs[prev]
-                    let matchByte: UInt8? = state.state >= 7 ? (output.count > state.repDistances[0] + 1 ? output[output.count - state.repDistances[0] - 2] : nil) : nil
-                    output.append(try decodeLiteral(&reader, probs: litProbs, matchByte: matchByte))
-                    state.updateCharState()
+                    let dist: Int
+                    if try decodeBit(&reader, probs: &state.isRepG1, index: st) == 0 {
+                        dist = state.repDistances[1]
+                    } else {
+                        if try decodeBit(&reader, probs: &state.isRepG2, index: st) == 0 {
+                            dist = state.repDistances[2]
+                        } else {
+                            dist = state.repDistances[3]
+                            state.repDistances[3] = state.repDistances[2]
+                        }
+                        state.repDistances[2] = state.repDistances[1]
+                    }
+                    state.repDistances[1] = state.repDistances[0]
+                    state.repDistances[0] = dist
+                }
+                let lenSym = try decodeLen(&reader, probs: &state.repLenDecoder, posState: posState)
+                let length = lenSym + 2
+                state.updateLongRepState()
+                let distance = state.repDistances[0]
+                if distance < 0 || distance >= output.count {
+                    throw ArchiveReaderError.corruptXz("Invalid LZMA rep distance.")
+                }
+                let copyStart = output.count - distance - 1
+                for offset in 0..<length {
+                    output.append(output[copyStart + offset])
                 }
             }
         }
@@ -791,64 +834,30 @@ public enum Lzma2Decoder {
         return UInt8(symbol - 0x100)
     }
 
-    private static func decodeMatchOrRep(
+    private static func decodeDistance(
         _ reader: inout MsbLzmaBitReader,
         state: inout LzmaState,
-        output: inout [UInt8],
-        posState: Int,
-        isRep: Bool,
-        chunkOutCount: Int
-    ) throws {
-        var length: Int
-        if !isRep {
-            let lenSym = try decodeLen(&reader, probs: &state.matchLenDecoder, posState: posState)
-            length = lenSym + 2
-            let distSlot = try decodeBitTree(&reader, probs: &state.posSlotProbs, bits: 6)
-            let distance = try decodeDistance(&reader, state: &state, len: length, distSlot: distSlot)
-            state.repDistances[2] = state.repDistances[1]
-            state.repDistances[1] = state.repDistances[0]
-            state.repDistances[0] = distance
-            state.updateMatchState()
+        distSlot: Int
+    ) throws -> Int {
+        if distSlot < 4 {
+            return distSlot
+        }
+        let limit = (distSlot >> 1) - 1
+        var distance = (2 | (distSlot & 1)) << limit
+        if distSlot < state.endPosModelIndex {
+            let baseOffset = distance - distSlot - 1
+            let posReduced = try decodeReverseBitTree(
+                &reader,
+                probs: &state.posDecoders,
+                startOffset: baseOffset,
+                bits: limit
+            )
+            distance += posReduced
         } else {
-            let lenSym = try decodeLen(&reader, probs: &state.repLenDecoder, posState: posState)
-            length = lenSym + 2
-            if lenSym == 0 {
-                state.updateShortRepState()
-            } else {
-                state.updateLongRepState()
-            }
-            let repIndex = try decodeBitTree(&reader, probs: &state.repIndexProbs, bits: 2)
-            var dist = state.repDistances[repIndex]
-            if repIndex != 0 {
-                for k in stride(from: repIndex, to: 0, by: -1) {
-                    state.repDistances[k] = state.repDistances[k - 1]
-                }
-                state.repDistances[0] = dist
-            }
-            if lenSym == 0 {
-                // Short rep: propogate all rep distances up (standard LZMA stores rep0 implicitly as first distance)
-                // For simplicity, preserve distances and continue to copy
-            }
-            if dist >= output.count {
-                throw ArchiveReaderError.corruptXz("Invalid LZMA rep distance.")
-            }
+            distance += try decodeDirectBits(&reader, numBits: limit - 4) << 4
+            distance += try decodeReverseBitTree(&reader, probs: &state.alignProbs, startOffset: 0, bits: 4)
         }
-
-        if !isRep {
-            let dist = state.repDistances[0]
-            if dist >= output.count {
-                throw ArchiveReaderError.corruptXz("Invalid LZMA distance.")
-            }
-        }
-        let distance = state.repDistances[0]
-        let copyStart = output.count - distance - (isRep ? 0 : 1)
-        if copyStart < 0 || copyStart >= output.count {
-            throw ArchiveReaderError.corruptXz("Invalid LZMA copy offset.")
-        }
-        for offset in 0..<length {
-            output.append(output[copyStart + offset])
-        }
-        _ = chunkOutCount
+        return distance
     }
 
     private static func decodeLen(
@@ -863,30 +872,6 @@ public enum Lzma2Decoder {
             return 8 + (try decodeBitTree(&reader, probs: &probs.mid[posState], bits: 3))
         }
         return 16 + (try decodeBitTree(&reader, probs: &probs.high, bits: 8))
-    }
-
-    private static func decodeDistance(
-        _ reader: inout MsbLzmaBitReader,
-        state: inout LzmaState,
-        len: Int,
-        distSlot: Int
-    ) throws -> Int {
-        if distSlot < 4 {
-            return distSlot
-        }
-        let numDirectBits = (distSlot >> 1) - 1
-        var distance = (2 | (distSlot & 1)) << numDirectBits
-        if distSlot < state.endPosModelIndex {
-            let posSlot = distSlot - 4
-            let offset = ((2 | (distSlot & 1)) << (numDirectBits - 1))
-            let posReduced = try decodeReverseBitTree(&reader, probs: &state.posDecoders, startOffset: offset, bits: numDirectBits)
-            distance += posReduced
-            _ = posSlot
-        } else {
-            distance += try decodeDirectBits(&reader, numBits: numDirectBits - 4) << 4
-            distance += try decodeReverseBitTree(&reader, probs: &state.alignProbs, startOffset: 0, bits: 4)
-        }
-        return distance
     }
 
     private static func decodeBit(_ reader: inout MsbLzmaBitReader, probs: inout [UInt16], index: Int) throws -> Int {
@@ -967,7 +952,7 @@ public enum Lzma2Decoder {
         var dictionarySize: Int = 1 << 24
         var state: Int = 0
         var pbMask: Int = 3
-        var isMatch: [UInt16] = Array(repeating: 1024, count: 12)
+        var isMatch: [[UInt16]] = Array(repeating: Array(repeating: 1024, count: 16), count: 12)
         var isRep: [UInt16] = Array(repeating: 1024, count: 12)
         var isRepG0: [UInt16] = Array(repeating: 1024, count: 12)
         var isRepG1: [UInt16] = Array(repeating: 1024, count: 12)
