@@ -142,7 +142,7 @@ public func updateStyledRangeForEdit(
     let isInsertionOnly = delta.oldStart == delta.oldEnd
     let updated: NoteStyledRange
     if isInsertionOnly {
-        if delta.oldStart < start {
+        if delta.oldStart <= start {
             updated = NoteStyledRange(start: start + delta.netDelta, end: end + delta.netDelta)
         } else if delta.oldStart >= end {
             updated = range

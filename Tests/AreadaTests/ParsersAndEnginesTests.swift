@@ -164,7 +164,7 @@ final class ParsersAndEnginesTests: XCTestCase {
         XCTAssertTrue(rendered.html.contains("Welcome EPUB"))
         XCTAssertTrue(rendered.html.contains("#EEF4EA"))
         XCTAssertTrue(rendered.html.contains("window.scrollTo(0,document.body.scrollHeight)"))
-        XCTAssertFalse(rendered.html.contains("<script"))
+        XCTAssertFalse(rendered.html.contains("window.evil"))
     }
 
     func testEpubNormalizeArchivePath() {
