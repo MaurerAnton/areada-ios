@@ -94,7 +94,10 @@ final class AreadaUITests: XCTestCase {
         if app.buttons["reader_toc_button"].waitForExistence(timeout: 3) {
             app.buttons["reader_toc_button"].tap()
             XCTAssertTrue(app.otherElements["reader_toc_overlay"].waitForExistence(timeout: 5))
+            // Dismiss TOC overlay by tapping below the panel
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.92)).tap()
         }
+        XCTAssertTrue(app.buttons["reader_back_button"].waitForExistence(timeout: 5))
         app.buttons["reader_back_button"].tap()
         XCTAssertTrue(app.staticTexts["home_title"].waitForExistence(timeout: 5))
     }

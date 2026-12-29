@@ -85,7 +85,7 @@ public enum SevenZipReader {
         }
         let nextHeaderOffset = readU64LE(bytes, 12)
         let nextHeaderSize = readU64LE(bytes, 20)
-        guard nextHeaderSize <= 512 * 1024 * 1024 as UInt64 else {
+        guard nextHeaderSize <= UInt64(512 * 1024 * 1024) else {
             throw SevenZipReaderError.corruptArchive
         }
         let headerStart = 32 + Int(nextHeaderOffset)
@@ -350,7 +350,7 @@ public enum SevenZipReader {
                     for i in (pos + 1)..<propEnd {
                         let b = bytes[i]
                         if b == 0 {
-                            names.append(String(decoding: nameBytes, as: UTF16LE.self))
+                            names.append(String(data: Data(nameBytes), encoding: .utf16LittleEndian) ?? "")
                             nameBytes.removeAll(keepingCapacity: true)
                         } else {
                             nameBytes.append(b)
@@ -498,19 +498,19 @@ public enum SevenZipReader {
     }
 
     private static func readVarInt(_ bytes: inout [UInt8], _ pos: inout Int) throws -> UInt64 {
-        var first = bytes[pos]
+        let first = UInt64(bytes[pos])
         pos += 1
         var mask: UInt64 = 0x80
         var value: UInt64 = 0
         for i in 0..<8 {
             if (first & mask) == 0 {
-                let high = UInt64(first & (mask - 1))
+                let high = first & (mask - 1)
                 value |= high << UInt64(8 * i)
                 return value
             }
-            let b = bytes[pos]
+            let b = UInt64(bytes[pos])
             pos += 1
-            value |= UInt64(b) << UInt64(8 * i)
+            value |= b << UInt64(8 * i)
             mask >>= 1
         }
         return value

@@ -806,7 +806,7 @@ public struct PdfReaderScreen: View {
         do {
             let rendered = try renderer.renderPage(pageIndex: targetIndex, widthPx: widthPx, renderScale: desiredScale)
             pageBitmapCache[key] = rendered
-            var anyCache = pageBitmapCache as [PdfPageBitmapKey: AnyObject]
+            var anyCache = pageBitmapCache.mapValues { $0 as AnyObject }
             trimPdfBitmapCache(&anyCache, centerKey: key)
             pageBitmapCache = pageBitmapCache.filter { anyCache[$0.key] != nil }
             pageImage = rendered

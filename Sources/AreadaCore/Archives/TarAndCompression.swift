@@ -165,18 +165,20 @@ public enum Bzip2Decoder {
         var offset = 4
 
         while offset < input.count {
-            if offset + 4 > input.count { break }
-            let magic = (UInt32(input[offset]) << 24)
-                | (UInt32(input[offset + 1]) << 16)
-                | (UInt32(input[offset + 2]) << 8)
-                | UInt32(input[offset + 3])
-            if magic == 0x17724538_50905393 { // End-of-stream magic 0x177245385090
+            if offset + 6 > input.count { break }
+            let magic = (UInt64(input[offset]) << 40)
+                | (UInt64(input[offset + 1]) << 32)
+                | (UInt64(input[offset + 2]) << 24)
+                | (UInt64(input[offset + 3]) << 16)
+                | (UInt64(input[offset + 4]) << 8)
+                | UInt64(input[offset + 5])
+            if magic == 0x177245385090 { // End-of-stream magic 0x177245385090
                 break
             }
-            guard magic == 0x31415926_53589793 else { // Block magic 0x3141592653589793
+            guard magic == 0x314159265359 else { // Block magic 0x314159265359
                 throw ArchiveReaderError.corruptBzip2("Invalid BZip2 block magic.")
             }
-            offset += 4
+            offset += 6
             if offset + 4 > input.count { break }
             let blockCrc = (UInt32(input[offset]) << 24)
                 | (UInt32(input[offset + 1]) << 16)
@@ -251,12 +253,13 @@ public enum Bzip2Decoder {
                 pos[0] = v
             }
 
-            // Build canonical Huffman tables
+            // Build canonical Huffman tables (alphaSize + 2 includes RUNA, RUNB, EOB)
+            let huffAlphabetSize = alphaSize + 2
             var huffTables: [[HuffmanCodeEntry]] = []
             for _ in 0..<nGroups {
                 let currentLen = Int(try bitReader.readBits(5))
-                var codeLengths = [Int](repeating: 0, count: alphaSize)
-                for sym in 0..<alphaSize {
+                var codeLengths = [Int](repeating: 0, count: huffAlphabetSize)
+                for sym in 0..<huffAlphabetSize {
                     var len = currentLen
                     while true {
                         let bit = Int(try bitReader.readBits(1))
@@ -276,17 +279,17 @@ public enum Bzip2Decoder {
                 huffTables.append(buildMsbHuffmanTable(codeLengths))
             }
 
-            // Decode MTF + RLE2 into BWT buffer
+            // Decode Huffman + MTF + RLE2 into BWT buffer
             var bwt: [UInt8] = []
             bwt.reserveCapacity(min(maxBlockSize, 100_000))
             var groupNo = -1
             var groupPos = 0
             var curTable: [HuffmanCodeEntry] = []
-            var mtfList: [UInt8] = Array(0..<UInt8(alphaSize))
+            var mtfList: [UInt8] = (0..<alphaSize).map { UInt8($0) }
             var runLength = 0
-            var runBit = 0
+            var runWeight = 1
 
-            func nextSymbol() throws -> UInt8 {
+            func nextRawSymbol() throws -> Int {
                 if groupPos == 0 {
                     groupNo += 1
                     guard groupNo < selectors.count else {
@@ -297,48 +300,48 @@ public enum Bzip2Decoder {
                 }
                 groupPos -= 1
                 let sym = try decodeMsbHuffman(curTable, reader: bitReader)
-                guard sym >= 0 && sym < mtfList.count else {
+                guard sym >= 0 && sym < huffAlphabetSize else {
                     throw ArchiveReaderError.corruptBzip2("Invalid BZip2 Huffman symbol.")
                 }
-                let value = mtfList[sym]
-                if sym > 0 {
-                    mtfList.remove(at: sym)
-                    mtfList.insert(value, at: 0)
-                }
-                return value
+                return sym
             }
 
-            var nextByte = try nextSymbol()
+            let eobSymbol = alphaSize + 1
             while true {
-                if runLength == 2 {
+                let sym = try nextRawSymbol()
+                if sym <= 1 {
+                    // RUNA (0) or RUNB (1)
+                    runLength += (sym + 1) * runWeight
+                    runWeight <<= 1
+                    if bwt.count + runLength > maxBlockSize {
+                        throw ArchiveReaderError.corruptBzip2("BZip2 block exceeds max size.")
+                    }
+                    continue
+                }
+                if runLength > 0 {
+                    if bwt.count + runLength > maxBlockSize {
+                        throw ArchiveReaderError.corruptBzip2("BZip2 block exceeds max size.")
+                    }
+                    let runByte = seqToUnseq[Int(mtfList[0])]
+                    bwt.append(contentsOf: repeatElement(runByte, count: runLength))
                     runLength = 0
-                    let repeatCount = Int(nextByte) + 1
-                    for _ in 0..<repeatCount {
-                        bwt.append(seqToUnseq[Int(nextByte)])
-                        if bwt.count > maxBlockSize {
-                            throw ArchiveReaderError.corruptBzip2("BZip2 block exceeds max size.")
-                        }
-                    }
-                    nextByte = try nextSymbol()
-                    _ = runBit
-                    runBit = 0
-                } else {
-                    let symVal = Int(nextByte)
-                    if symVal == alphaSize + 1 {
-                        break
-                    } else if symVal == alphaSize {
-                        runBit ^= 1
-                        runLength += 1
-                        nextByte = try nextSymbol()
-                    } else {
-                        runBit = 0
-                        runLength = 0
-                        bwt.append(seqToUnseq[symVal])
-                        if bwt.count > maxBlockSize {
-                            throw ArchiveReaderError.corruptBzip2("BZip2 block exceeds max size.")
-                        }
-                        nextByte = try nextSymbol()
-                    }
+                    runWeight = 1
+                }
+                if sym == eobSymbol {
+                    break
+                }
+                let mtfIndex = sym - 1
+                guard mtfIndex >= 0 && mtfIndex < mtfList.count else {
+                    throw ArchiveReaderError.corruptBzip2("Invalid BZip2 MTF index.")
+                }
+                let value = mtfList[mtfIndex]
+                if mtfIndex > 0 {
+                    mtfList.remove(at: mtfIndex)
+                    mtfList.insert(value, at: 0)
+                }
+                bwt.append(seqToUnseq[Int(value)])
+                if bwt.count > maxBlockSize {
+                    throw ArchiveReaderError.corruptBzip2("BZip2 block exceeds max size.")
                 }
             }
 
@@ -397,7 +400,8 @@ public enum Bzip2Decoder {
                 throw ArchiveReaderError.corruptBzip2("BZip2 block CRC mismatch.")
             }
             output.append(contentsOf: decoded)
-            offset = bitReader.bitOffset
+            // Advance to byte boundary and skip the 32-bit combined stream CRC
+            offset = bitReader.bitOffset + 4
         }
         return output
     }
@@ -548,23 +552,15 @@ public enum XzDecoder {
             }
 
             let dataStart = offset + headerSize
-            // Find index footer backwards or scan for LZMA2 / delta
-            // For a single static block, payload extends to the index indicator (0x00) near the end
             let indexPos = findIndexOffset(input, searchFrom: dataStart)
             guard indexPos > dataStart else {
                 throw ArchiveReaderError.corruptXz("Missing XZ index.")
             }
-            // Block padding is 0-3 zero bytes before block check (4 or 8 bytes) and index
-            var payloadEnd = indexPos
             let checkSize = checkByteSize(flags)
-            if payloadEnd >= checkSize {
-                payloadEnd -= checkSize
-            }
-            // Trim trailing padding zeros if any
-            while payloadEnd > dataStart && input[payloadEnd - 1] == 0 {
-                payloadEnd -= 1
-            }
-            let payload = Array(input[dataStart..<payloadEnd])
+            let checkStart = max(indexPos - checkSize, dataStart)
+            let rem = (checkStart - dataStart) % 4
+            let payloadLength = max((checkStart - dataStart) - rem, 0)
+            let payload = Array(input[dataStart..<(dataStart + payloadLength)])
             if let first = filters.first {
                 if first.id == 0x21 { // LZMA2
                     return try Lzma2Decoder.decompress(payload)
@@ -585,18 +581,22 @@ public enum XzDecoder {
     }
 
     private static func findIndexOffset(_ input: [UInt8], searchFrom start: Int) -> Int {
-        // Scan backwards from footer (12 bytes) to find valid index indicator (0x00)
+        // XZ Stream Footer (last 12 bytes): CRC32(4) | BackwardSize(4 LE) | StreamFlags(2) | "YZ"(2)
         guard input.count >= 24 else { return start }
-        var fPos = input.count - 12
-        if input[fPos] == 0x00 {
-            let (backSize, _) = readVarInt(input, &fPos)
-            let forwardSize = (input.count - 12) - start - Int(backSize) - 4
-            if forwardSize >= 0 && start + forwardSize < input.count && input[start + forwardSize] == 0x00 {
-                return start + forwardSize
+        let footerPos = input.count - 12
+        if input[input.count - 2] == 0x59 && input[input.count - 1] == 0x5A {
+            let bw = UInt32(input[footerPos + 4])
+                | (UInt32(input[footerPos + 5]) << 8)
+                | (UInt32(input[footerPos + 6]) << 16)
+                | (UInt32(input[footerPos + 7]) << 24)
+            let indexSize = (Int(bw) + 1) * 4
+            let indexPos = footerPos - indexSize
+            if indexPos >= start && indexPos < input.count && input[indexPos] == 0x00 {
+                return indexPos
             }
         }
-        // Fallback: scan backwards for 0x00 preceded by valid non-zero payload
-        var pos = input.count - 16
+        // Fallback: scan backwards from just before footer for index indicator (0x00)
+        var pos = footerPos - 1
         while pos > start {
             if input[pos] == 0x00 {
                 return pos
@@ -656,19 +656,19 @@ public enum Lzma2Decoder {
             }
             if control == 0x01 {
                 guard pos + 2 <= input.count else { throw ArchiveReaderError.corruptXz("Truncated LZMA2 uncompressed chunk.") }
-                let size = (Int(input[pos]) << 8) | Int(input[pos + 1]) + 1
+                let size = ((Int(input[pos]) << 8) | Int(input[pos + 1])) + 1
                 pos += 2
                 guard pos + size <= input.count else { throw ArchiveReaderError.corruptXz("Truncated LZMA2 uncompressed chunk data.") }
                 output.append(contentsOf: input[pos..<(pos + size)])
                 pos += size
             } else if control == 0x02 {
-                guard pos + 2 <= input.count else { throw ArchiveReaderError.corruptXz("Truncated LZMA2 compressed chunk header.") }
+                guard pos + 2 <= input.count else { throw ArchiveReaderError.corruptXz("Truncated LZMA2 range header.") }
                 let size = Int(UInt16(input[pos]) | (UInt16(input[pos + 1]) << 8)) + 1
                 pos += 2
                 guard pos + size <= input.count else { throw ArchiveReaderError.corruptXz("Truncated LZMA2 compressed chunk.") }
                 let chunk = Array(input[pos..<(pos + size)])
                 pos += size
-                state = LzmaState()
+                state.resetState()
                 try decodeLzmaChunk(chunk, uncompressedSize: nil, state: &state, output: &output)
             } else {
                 let resetMode = (control & 0x60) >> 5
@@ -676,7 +676,7 @@ public enum Lzma2Decoder {
                 let packedSize: Int
                 if control >= 0x80 {
                     guard pos + 4 <= input.count else { throw ArchiveReaderError.corruptXz("Truncated LZMA2 range header.") }
-                    let unpacked = ((Int(control & 0x1F) << 16) | (Int(input[pos]) << 8) | Int(input[pos + 1])) + 1
+                    let unpacked = (((Int(control & 0x1F) << 16) | (Int(input[pos]) << 8) | Int(input[pos + 1])) + 1)
                     let packed = ((Int(input[pos + 2]) << 8) | Int(input[pos + 3])) + 1
                     pos += 4
                     unpackedSize = unpacked
@@ -731,14 +731,15 @@ public enum Lzma2Decoder {
             }
             let posState = (output.count - startOutCount) & state.pbMask
             let prevByte = output.last ?? 0
-            if !state.isMatch[state.state] {
+            let isLiteralState = !state.isMatch[state.state]
+            if isLiteralState {
                 let bit = try decodeBit(&reader, probs: &state.isMatch, index: state.state)
                 if bit == 0 {
                     // Literal
-                    let litState = ((output.count - startOutCount) & 0x3) << 3
                     let prev = Int(prevByte) >> 5
                     let litProbs = state.literalProbs[prev]
-                    output.append(try decodeLiteral(&reader, probs: litProbs, prevByte: prevByte, litState: litState))
+                    let matchByte: UInt8? = state.state >= 7 ? (output.count > state.repDistances[0] + 1 ? output[output.count - state.repDistances[0] - 2] : nil) : nil
+                    output.append(try decodeLiteral(&reader, probs: litProbs, matchByte: matchByte))
                     state.updateCharState()
                 } else {
                     // Match
@@ -749,10 +750,10 @@ public enum Lzma2Decoder {
                 if bit == 1 {
                     try decodeMatchOrRep(&reader, state: &state, output: &output, posState: posState, isRep: true, chunkOutCount: output.count - startOutCount)
                 } else {
-                    let litState = ((output.count - startOutCount) & 0x3) << 3
                     let prev = Int(prevByte) >> 5
                     let litProbs = state.literalProbs[prev]
-                    output.append(try decodeLiteral(&reader, probs: litProbs, prevByte: prevByte, litState: litState))
+                    let matchByte: UInt8? = state.state >= 7 ? (output.count > state.repDistances[0] + 1 ? output[output.count - state.repDistances[0] - 2] : nil) : nil
+                    output.append(try decodeLiteral(&reader, probs: litProbs, matchByte: matchByte))
                     state.updateCharState()
                 }
             }
@@ -762,31 +763,31 @@ public enum Lzma2Decoder {
     private static func decodeLiteral(
         _ reader: inout MsbLzmaBitReader,
         probs: [UInt16],
-        prevByte: UInt8,
-        litState: Int
+        matchByte: UInt8?
     ) throws -> UInt8 {
         var probs = probs
         var symbol: Int = 1
         if reader.bitPos >= reader.bytes.count * 8 {
             return 0
         }
-        if try readBitPlain(&reader) == 1 {
-            var matchByte = Int(prevByte)
+        if var matchByte = matchByte {
+            var matched = true
             while symbol < 0x100 {
-                let matchBit = (matchByte >> 7) & 1
+                let matchBit = Int((matchByte >> 7) & 1)
                 matchByte <<= 1
-                let bit = try decodeBit(&reader, probs: &probs, offset: ((1 + matchBit) << 8) + symbol)
+                let idx = matched ? (((1 + matchBit) << 8) + symbol) : symbol
+                let bit = try decodeBit(&reader, probs: &probs, index: idx)
                 symbol = (symbol << 1) | bit
                 if matchBit != bit {
-                    break
+                    matched = false
                 }
             }
+        } else {
+            while symbol < 0x100 {
+                let bit = try decodeBit(&reader, probs: &probs, index: symbol)
+                symbol = (symbol << 1) | bit
+            }
         }
-        while symbol < 0x100 {
-            let bit = try decodeBit(&reader, probs: &probs, index: symbol)
-            symbol = (symbol << 1) | bit
-        }
-        _ = litState
         return UInt8(symbol - 0x100)
     }
 
@@ -824,19 +825,26 @@ public enum Lzma2Decoder {
                 }
                 state.repDistances[0] = dist
             }
-            if dist == 0 || dist > output.count {
+            if lenSym == 0 {
+                // Short rep: propogate all rep distances up (standard LZMA stores rep0 implicitly as first distance)
+                // For simplicity, preserve distances and continue to copy
+            }
+            if dist >= output.count {
                 throw ArchiveReaderError.corruptXz("Invalid LZMA rep distance.")
             }
         }
 
         if !isRep {
             let dist = state.repDistances[0]
-            if dist == 0 || dist > output.count {
+            if dist >= output.count {
                 throw ArchiveReaderError.corruptXz("Invalid LZMA distance.")
             }
         }
         let distance = state.repDistances[0]
-        let copyStart = output.count - distance
+        let copyStart = output.count - distance - (isRep ? 0 : 1)
+        if copyStart < 0 || copyStart >= output.count {
+            throw ArchiveReaderError.corruptXz("Invalid LZMA copy offset.")
+        }
         for offset in 0..<length {
             output.append(output[copyStart + offset])
         }
